@@ -4,8 +4,10 @@
 * Plugin URI: https://www.routetoweb.co.uk/wordpress/plugin-development/top-tips/
 * Author: Andy Gilbert
 * Author URI: https://www.routetoweb.co.uk
-* Description: Display you favourite top tip next to a post with a matching category. An optional feature is to add a link to another post containing further information. Use the shortcode [top-tips] either in the editor or template.
-* Version: 0.0.5
+* Description: Display your favourite top tip next to a post with a matching category. An optional feature is to add a link to another post containing further information. Use the shortcode [top-tips] either in the editor or template.
+* Version: 1.0.0
+* Requires at least: 4.5
+* Requires PHP: 7.4
 * License: GPLv3 or later
 * License URI: https://www.gnu.org/licenses/gpl-3.0.html
 * Text Domain: top-tips
@@ -13,6 +15,10 @@
 */
 
 namespace Giltoptips;
+
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
 
 require_once 'includes/top-tips-config.php' ;
 
@@ -58,18 +64,18 @@ add_action('init', 'Giltoptips\giltoptips_register_top_tips_post_type');
 
 
 
-/**
-* if no attributes are set the default is to randomly pick a tip
-* tipid can be a single numeric string or an array of tip ids
-* tipid=123
-* if a string only that tip will display
-* tipid=[123,456,789]
-* if tipid is an array limit the tips to ones included in the array
-* set postcats=true to select tips assigned that post category
-* set cats="1,2,3" to manually select the categories
-*/
+function giltoptips_get_related_url( $post_id ) {
+	if ( metadata_exists( 'post', $post_id, '_giltoptips_url_value_key' ) ) {
+		return get_post_meta( $post_id, '_giltoptips_url_value_key', true );
+	}
 
+	return get_post_meta( $post_id, '_gil_top_tips_url_value_key', true );
+}
 
+function giltoptips_get_colour( $option, $default ) {
+	$value = get_option( $option );
+	return is_string( $value ) ? ( sanitize_hex_color( $value ) ?: $default ) : $default;
+}
 
 function giltoptips_display_top_tips( $atts ) {
 	if ( !is_home() && !is_front_page() ) {
@@ -83,10 +89,17 @@ function giltoptips_display_top_tips( $atts ) {
 			),
 			$atts, 'giltoptips_display_top_tips'
 		);
-		$atts['tipid']    = explode(',', $atts['tipid'] );
-		$atts['postcats'] = filter_var( $atts['postcats'], FILTER_VALIDATE_BOOLEAN );
-		$atts['cats']     = explode(',', $atts['cats'] );
+		$tip_ids = array_filter( array_map( 'absint', explode( ',', $atts['tipid'] !== '' ? $atts['tipid'] : (string) $atts['id'] ) ) );
+		$cat_ids = array_filter( array_map( 'absint', explode( ',', $atts['cats'] ) ) );
 
+		if ( ( $atts['tipid'] !== '' || (string) $atts['id'] !== '0' ) && ! $tip_ids ) {
+			_doing_it_wrong( __FUNCTION__, __( 'The Top Tips shortcode requires valid tip IDs.', 'top-tips' ), '1.0.0' );
+			return ob_get_clean();
+		}
+		if ( ! $tip_ids && $atts['cats'] !== '' && ! $cat_ids ) {
+			_doing_it_wrong( __FUNCTION__, __( 'The Top Tips shortcode requires valid category IDs.', 'top-tips' ), '1.0.0' );
+			return ob_get_clean();
+		}
 
 		$args = array(
 			'post_type'      => 'top-tips',
@@ -94,11 +107,11 @@ function giltoptips_display_top_tips( $atts ) {
 			'posts_per_page' => 1,
 		);
 
-		if ( isset( $atts['tipid'] ) && $atts['tipid'][0] != '' ) {
-			$args['post__in'] = $atts['tipid'];
+		if ( $tip_ids ) {
+			$args['post__in'] = array_values( $tip_ids );
 		}
-		elseif ( $atts['cats'] && $atts['cats'][0] != '' ) {
-			$args['category__in'] = $atts['cats'][0];
+		elseif ( $cat_ids ) {
+			$args['category__in'] = array_values( $cat_ids );
 		}
 		else {
 			$post_cats_ids = giltoptips_get_cat_ids( get_the_ID() );
@@ -106,7 +119,7 @@ function giltoptips_display_top_tips( $atts ) {
 				$args['category__in'] = $post_cats_ids;
 			}
 			else {
-				$args['category__in'] = [0];
+				return ob_get_clean();
 			}
 		}
 
@@ -121,7 +134,7 @@ function giltoptips_display_top_tips( $atts ) {
 				<?php
 				$image_url = get_option( 'giltoptips_image' );
 				if ( $image_url ) { ?>
-					<img src="<?php echo esc_attr( $image_url )?>" style="max-width: 300px; height: auto;">
+					<img src="<?php echo esc_url( $image_url )?>" alt="" style="max-width: 300px; height: auto;">
 				<?php } ?>
 				<?php
 				$top_tips_cat_names = giltoptips_get_cat_names( get_the_ID() );
@@ -135,7 +148,10 @@ function giltoptips_display_top_tips( $atts ) {
 				</div>
 				<div class="gil-top-tips-content">
 				<?php
-				the_title( '<h2>', '</h2>', true );
+				$title = get_the_title();
+				if ( $title !== '' ) {
+					echo '<h2>' . wp_kses_post( $title ) . '</h2>';
+				}
 				$get_post = get_the_content();
 				$postwithbreaks = wpautop( $get_post, true );
 				if ( $postwithbreaks ) {
@@ -145,7 +161,7 @@ function giltoptips_display_top_tips( $atts ) {
 					<p>Top Tip content not set</p>
 				<?php
 				}
-				$url = get_post_meta( get_the_ID(), '_gil_top_tips_url_value_key', true );
+				$url = giltoptips_get_related_url( get_the_ID() );
 
 				/* if the custom url is set use that
 				* otherwise go to the full tip
@@ -166,6 +182,7 @@ function giltoptips_display_top_tips( $atts ) {
 		wp_reset_postdata();
 		return ob_get_clean();
 	}
+	return '';
 }
 add_shortcode('top-tips', 'Giltoptips\giltoptips_display_top_tips');
 
@@ -220,11 +237,11 @@ function giltoptips_str_lreplace( $search, $replace, $subject ) {
 
 function giltoptips_set_css(  ) {
 	if ( !is_home() && !is_front_page() ) {
-		$giltoptips_bg_colour   = get_option('giltoptips_bg_colour') ? get_option('giltoptips_bg_colour') : GILTOPTIPS_BG_COLOUR;
-		$giltoptips_h_colour    = get_option('giltoptips_h_colour') ? get_option('giltoptips_h_colour') : GILTOPTIPS_H_COLOUR;
-		$giltoptips_txt_colour  = get_option('giltoptips_txt_colour') ? get_option('giltoptips_txt_colour') : GILTOPTIPS_TXT_COLOUR;
-		$giltoptips_a_colour    = get_option('giltoptips_a_colour') ? get_option('giltoptips_a_colour') : GILTOPTIPS_A_COLOUR;
-		$giltoptips_ahov_colour = get_option('giltoptips_ahov_colour') ? get_option('giltoptips_ahov_colour') : GILTOPTIPS_AHOV_COLOUR;
+		$giltoptips_bg_colour   = giltoptips_get_colour( 'giltoptips_bg_colour', GILTOPTIPS_BG_COLOUR );
+		$giltoptips_h_colour    = giltoptips_get_colour( 'giltoptips_h_colour', GILTOPTIPS_H_COLOUR );
+		$giltoptips_txt_colour  = giltoptips_get_colour( 'giltoptips_txt_colour', GILTOPTIPS_TXT_COLOUR );
+		$giltoptips_a_colour    = giltoptips_get_colour( 'giltoptips_a_colour', GILTOPTIPS_A_COLOUR );
+		$giltoptips_ahov_colour = giltoptips_get_colour( 'giltoptips_ahov_colour', GILTOPTIPS_AHOV_COLOUR );
 		ob_start();
 		?>
 		<style type="text/css">

@@ -1,20 +1,53 @@
 <?php
-// if uninstall.php is not called by WordPress, die
 if ( ! defined( 'WP_UNINSTALL_PLUGIN' ) ) {
-    die;
+	exit;
 }
 
-$option_name = 'gil_top_tips_settings';
+function giltoptips_uninstall_site() {
+	if ( '1' !== get_option( 'giltoptips_delete_data' ) ) {
+		return;
+	}
 
-delete_option( $option_name );
+	global $wpdb;
+	$tip_ids = $wpdb->get_col( $wpdb->prepare( "SELECT ID FROM {$wpdb->posts} WHERE post_type = %s", 'top-tips' ) );
+	if ( $wpdb->last_error ) {
+		error_log( 'Top Tips: Failed to retrieve tips during uninstall: ' . $wpdb->last_error );
+		return;
+	}
 
-// for site options in Multisite
-delete_site_option( $option_name );
+	foreach ( $tip_ids as $tip_id ) {
+		if ( ! wp_delete_post( $tip_id, true ) ) {
+			error_log( 'Top Tips: Failed to delete tip ' . (int) $tip_id . ' during uninstall.' );
+			return;
+		}
+	}
 
-// delete custom post type posts
-$toptips_args  = array( 'post_type' => 'top-tips', 'post_status' => 'any', 'posts_per_page' => -1) ;
-$toptips_posts = get_posts( $toptips_args );
-foreach ( $toptips_posts as $post ) {
-	wp_delete_post( $post->ID, false );
+	foreach ( array(
+		'giltoptips_image',
+		'giltoptips_bg_colour',
+		'giltoptips_h_colour',
+		'giltoptips_txt_colour',
+		'giltoptips_a_colour',
+		'giltoptips_ahov_colour',
+		'giltoptips_delete_data',
+		'gil_top_tips_settings',
+	) as $option ) {
+		delete_option( $option );
+	}
 }
-?>
+
+if ( is_multisite() ) {
+	global $wpdb;
+	$site_ids = $wpdb->get_col( "SELECT blog_id FROM {$wpdb->blogs}" );
+	if ( $wpdb->last_error ) {
+		error_log( 'Top Tips: Failed to retrieve sites during uninstall: ' . $wpdb->last_error );
+		return;
+	}
+	foreach ( $site_ids as $site_id ) {
+		switch_to_blog( $site_id );
+		giltoptips_uninstall_site();
+		restore_current_blog();
+	}
+} else {
+	giltoptips_uninstall_site();
+}

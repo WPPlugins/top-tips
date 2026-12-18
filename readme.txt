@@ -3,17 +3,16 @@ Contributors: routetoweb
 Donate link: https://buy.stripe.com/dR64h62hs0XT55S6oo
 Tags: tips
 Requires at least: 4.5
-Tested up to: 6.8.2
+Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 0.0.5
+Stable tag: 1.0.0
 License: GPLv3 or later
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
-Create your own category-controlled 'Top Tip' to display next to relavant posts.
-
+Create your own category-controlled Top Tips to display alongside related posts.
 
 == Description ==
-Create your own category-controlled 'Top Tip' to display next to relavant posts.
-Display you favourite top tip next to a post with the same category. If you have more than one tip in the matching category the chosen top tip will be a random selection from all within that category. It’s also possible to specify the top tip by id in a shortcode. An optional feature is to add a link to another post containing further information about your Top Tip.
+Create your own 'Top Tips' to display next to relevant posts.
+Display a randomly selected tip from the same category as the current post. You can also select specific tips or categories using shortcode attributes. Optionally add a link to a related page or post.
 
 
 == Installation ==
@@ -30,12 +29,14 @@ Display you favourite top tip next to a post with the same category. If you have
 1. Set the colours and icon via Top Tips > Top Tips Settings.
 1. Create some new top tips and assign them to one or more categories.
 1. Add the shortcode [top-tips] to your posts or in a template file `<?php echo do_shortcode('[top-tips]'); ?>`.
-1. Remember your post needs to be assigned to the same category as the Top Tip for the tip to display.
+1. By default, assign the post and Top Tip to at least one matching category. This is not required when selecting tips or categories explicitly in the shortcode.
+
+Use `[top-tips id="123"]` for one tip, `[top-tips tipid="123,456"]` for a random choice from specific tips, or `[top-tips cats="1,2"]` for a random tip in the specified category IDs. `tipid` takes precedence over `id`, and specified tips take precedence over categories. Tips are not displayed on the homepage or non-singular pages.
 
 == Frequently Asked Questions ==
 
 = How to uninstall the plugin? =
-Simply deactivate and delete the plugin. Beware that this can delete all the top tip that you may have set.
+Deactivate and delete the plugin. Tips and settings are preserved by default. To permanently delete them when the plugin is deleted, enable the option under Top Tips Settings first. On multisite, this choice is made separately on each site.
 
 == Screenshots ==
 1. All Top Tips.
@@ -45,6 +46,11 @@ Simply deactivate and delete the plugin. Beware that this can delete all the top
 5. Example display.
 
 == Changelog ==
+= 1.0.0 =
+* Fix related links and preserve links saved by earlier versions.
+* Improve settings validation, shortcode selection and PHP compatibility.
+* Add an opt-in setting for permanently deleting tips and settings on uninstall.
+
 = 0.0.1 =
 * submitted version 2024/01/10
 = 0.0.2 =
@@ -57,6 +63,6 @@ Simply deactivate and delete the plugin. Beware that this can delete all the top
 * submitted version 2024/04/07
 * Initial Live version
 
- == Upgrade Notice ==
-= 0.0.6 =
-* For validation
+== Upgrade Notice ==
+= 1.0.0 =
+Tips and settings are now preserved on uninstall unless deletion is enabled in Top Tips Settings.

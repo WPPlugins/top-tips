@@ -22,17 +22,24 @@ add_action('add_meta_boxes', 'Giltoptips\giltoptips_add_custom_meta_boxes');
 
 function giltoptips_url_metabox_callback( $post ) {
 	wp_nonce_field( basename( __FILE__ ), 'giltoptips_url_nonce' );
-	$gil_top_tips_stored_url = get_post_meta( $post->ID, '_giltoptips_url_value_key', true );
+	$gil_top_tips_stored_url = giltoptips_get_related_url( $post->ID );
 	echo '<input type="url" name="giltoptips_url_field" id="giltoptips_url_field" value="' . esc_attr( $gil_top_tips_stored_url ) . '" size="30">';
 }
 
 
 
 function giltoptips_save_url_meta( $post_id ) {
-	if( !isset( $_POST[ 'giltoptips_url_nonce'] ) || ! wp_verify_nonce( sanitize_text_field( wp_unslash ( $_POST[ 'giltoptips_url_nonce'] ) ) , basename( __FILE__ ) ) ) {
+	if ( ! isset( $_POST['giltoptips_url_nonce'], $_POST['giltoptips_url_field'] )
+		|| ! is_string( $_POST['giltoptips_url_nonce'] )
+		|| ! is_string( $_POST['giltoptips_url_field'] )
+		|| ! wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST['giltoptips_url_nonce'] ) ), basename( __FILE__ ) )
+		|| ( defined( 'DOING_AUTOSAVE' ) && DOING_AUTOSAVE )
+		|| wp_is_post_revision( $post_id )
+		|| get_post_type( $post_id ) !== 'top-tips'
+		|| ! current_user_can( 'edit_post', $post_id ) ) {
 		return;
 	}
-	$url_data = esc_url_raw( $_POST['giltoptips_url_field'] );
+	$url_data = esc_url_raw( wp_unslash( $_POST['giltoptips_url_field'] ) );
 	update_post_meta( $post_id, '_giltoptips_url_value_key', $url_data );
 }
 add_action('save_post', 'Giltoptips\giltoptips_save_url_meta');
@@ -60,7 +67,7 @@ function giltoptips_admin_scripts() {
 	wp_enqueue_script( 'giltoptips-admin-script' );
 	
 	wp_enqueue_style( 'wp-color-picker' );
-	wp_enqueue_script( 'my-script-handle', plugins_url('/js/colour-picker.js', __FILE__ ), array( 'wp-color-picker' ), false, true );
+	wp_enqueue_script( 'giltoptips-colour-picker', plugins_url('/js/colour-picker.js', __FILE__ ), array( 'wp-color-picker' ), '1.0.0', true );
 }
 add_action('admin_enqueue_scripts', 'Giltoptips\giltoptips_admin_scripts');
 
@@ -76,11 +83,11 @@ function giltoptips_settings_page() {
 				settings_fields('giltoptips_settings');
 				do_settings_sections('giltoptips_settings');
 				$giltoptip_image       = get_option( 'giltoptips_image' ) ? get_option( 'giltoptips_image' ) : plugins_url( GILTOPTIPS_LOGO );
-				$giltoptip_bg_colour   = get_option( 'giltoptips_bg_colour' ) ? get_option( 'giltoptips_bg_colour' ) : GILTOPTIPS_BG_COLOUR;
-				$giltoptip_h_colour    = get_option( 'giltoptips_h_colour' ) ? get_option( 'giltoptips_h_colour' ) : GILTOPTIPS_H_COLOUR;
-				$giltoptip_txt_colour  = get_option( 'giltoptips_txt_colour' ) ? get_option( 'giltoptips_txt_colour' ) : GILTOPTIPS_TXT_COLOUR;
-				$giltoptip_a_colour    = get_option( 'giltoptips_a_colour' ) ? get_option( 'giltoptips_a_colour' ) : GILTOPTIPS_A_COLOUR ;
-				$giltoptip_ahov_colour = get_option( 'giltoptips_ahov_colour' ) ? get_option( 'giltoptips_ahov_colour' ) : GILTOPTIPS_AHOV_COLOUR;
+				$giltoptip_bg_colour   = giltoptips_get_colour( 'giltoptips_bg_colour', GILTOPTIPS_BG_COLOUR );
+				$giltoptip_h_colour    = giltoptips_get_colour( 'giltoptips_h_colour', GILTOPTIPS_H_COLOUR );
+				$giltoptip_txt_colour  = giltoptips_get_colour( 'giltoptips_txt_colour', GILTOPTIPS_TXT_COLOUR );
+				$giltoptip_a_colour    = giltoptips_get_colour( 'giltoptips_a_colour', GILTOPTIPS_A_COLOUR );
+				$giltoptip_ahov_colour = giltoptips_get_colour( 'giltoptips_ahov_colour', GILTOPTIPS_AHOV_COLOUR );
 				?>
 				<table class="form-table">
 					<tr valign="top">
@@ -88,8 +95,8 @@ function giltoptips_settings_page() {
 						<td>
 							<input type="hidden" id="giltoptips_image" name="giltoptips_image" value="<?php echo esc_url( $giltoptip_image ); ?>">
 							<img id="giltoptips_image_preview" src="<?php echo esc_url( $giltoptip_image ); ?>" style="max-width:180px; height:auto; display:block; margin-bottom: 1em;">
-							<input id="giltoptips_upload_image_button" type="button" class="gil-top-tips-button-primary" value="<?php esc_html_e( 'Choose Image','top-tips' ); ?>">
-							<input id="giltoptips_revert_image_button" type="button" class="gil-top-tips-button-secondary" value="<?php esc_html_e( 'Revert to default','top-tips' ); ?>">
+							<input id="giltoptips_upload_image_button" type="button" class="button button-primary" value="<?php esc_html_e( 'Choose Image','top-tips' ); ?>">
+							<input id="giltoptips_revert_image_button" type="button" class="button button-secondary" value="<?php esc_html_e( 'Revert to default','top-tips' ); ?>">
 							<p class="description"><?php esc_html_e( 'Choose an image for the Top Tip (max. width 180px), this will update when saved','top-tips' ); ?>.</p>
 						</td>
 					</tr>
@@ -134,6 +141,18 @@ function giltoptips_settings_page() {
 						</td>
 					</tr>
 
+					<tr valign="top">
+						<th scope="row"><?php esc_html_e( 'Delete plugin data', 'top-tips' ); ?>:</th>
+						<td>
+							<input type="hidden" name="giltoptips_delete_data" value="0">
+							<label>
+								<input type="checkbox" name="giltoptips_delete_data" value="1" <?php checked( get_option( 'giltoptips_delete_data' ), '1' ); ?>>
+								<?php esc_html_e( 'Permanently delete all Top Tips and plugin settings when the plugin is deleted.', 'top-tips' ); ?>
+							</label>
+							<p class="description"><?php esc_html_e( 'By default, tips and settings are preserved. Deactivation alone never deletes them.', 'top-tips' ); ?></p>
+						</td>
+					</tr>
+
 				</table>
 			<?php submit_button(); ?>
 		</form>
@@ -144,11 +163,27 @@ function giltoptips_settings_page() {
 
 
 function giltoptips_register_settings() {
-	register_setting('giltoptips_settings', 'giltoptips_image');
-	register_setting('giltoptips_settings', 'giltoptips_bg_colour');
-	register_setting('giltoptips_settings', 'giltoptips_h_colour');
-	register_setting('giltoptips_settings', 'giltoptips_txt_colour');
-	register_setting('giltoptips_settings', 'giltoptips_a_colour');
-	register_setting('giltoptips_settings', 'giltoptips_ahov_colour');
+	register_setting( 'giltoptips_settings', 'giltoptips_image', function( $value ) {
+		if ( ! is_string( $value ) || ( $value !== '' && ! esc_url_raw( $value ) ) ) {
+			add_settings_error( 'giltoptips_image', 'invalid_image', __( 'Enter a valid image URL.', 'top-tips' ) );
+			return get_option( 'giltoptips_image', '' );
+		}
+		return esc_url_raw( $value );
+	} );
+
+	foreach ( array( 'giltoptips_bg_colour', 'giltoptips_h_colour', 'giltoptips_txt_colour', 'giltoptips_a_colour', 'giltoptips_ahov_colour' ) as $option ) {
+		register_setting( 'giltoptips_settings', $option, function( $value ) use ( $option ) {
+			$colour = is_string( $value ) ? sanitize_hex_color( $value ) : null;
+			if ( null === $colour ) {
+				add_settings_error( $option, 'invalid_colour', __( 'Enter a valid hexadecimal colour.', 'top-tips' ) );
+				return get_option( $option, '' );
+			}
+			return $colour;
+		} );
+	}
+
+	register_setting( 'giltoptips_settings', 'giltoptips_delete_data', function( $value ) {
+		return '1' === $value ? '1' : '0';
+	} );
 }
 add_action('admin_init', 'Giltoptips\giltoptips_register_settings');
